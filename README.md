@@ -42,6 +42,7 @@ ROAR_Rover_Node/
 │       ├── Makefile          ← build script (used by CubeIDE too)
 │       └── f412_microros.launch           ← CubeIDE debug/flash configuration
 └── scripts/                  ← setup scripts (PC side)
+    └── test_gui/             ← team test GUIs: drive the wheels, run the drill, watch telemetry
 ```
 
 ## Quick start (experienced members)
@@ -77,7 +78,7 @@ New member? Read the docs in order instead: **[docs/00_Start_Here.md](docs/00_St
 | [09 Wheels & Velocity Control](docs/09_Wheels_and_Velocity_Control.md) | Encoders, PID loop, units, tuning |
 | [10 Drill Subsystem](docs/10_Drill_Subsystem.md) | Drill and auger motors, encoder, servo, current sensor, load cell |
 | [11 IMU (BNO055)](docs/11_IMU_BNO055.md) | IMU driver and the `sensor_msgs/Imu` message |
-| [12 Bring-up & Testing](docs/12_Bringup_and_Testing.md) | Checklists and step-by-step tests for every subsystem |
+| [12 Bring-up & Testing](docs/12_Bringup_and_Testing.md) | Checklists, step-by-step tests for every subsystem, and the team test GUIs |
 | [13 Troubleshooting](docs/13_Troubleshooting.md) | Common problems and fixes |
 | [14 Contributing](docs/14_Contributing.md) | Conventions and workflow |
 

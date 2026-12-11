@@ -6,9 +6,9 @@ should see (✅), and what to do if you do not.
 All `ros2` commands run in WSL/Ubuntu with ROS 2 sourced, in a second terminal while the agent runs
 (`bash scripts/run_agent.sh /dev/ttyUSB0`).
 
-> **Team test tools.** The scripts the team uses on the rover will be added to `scripts/`
-> (see [scripts/README.md](../scripts/README.md)). Until then, every test here uses plain `ros2` commands,
-> which work on any PC with ROS 2 Humble.
+> **Two ways to test.** Sections 2–10 use plain `ros2` commands, which work on any PC with ROS 2 Humble and
+> show exactly what is sent. Once those pass, the team's GUIs in `scripts/test_gui/` are faster for
+> day-to-day driving and drilling ([§12](#12-team-test-guis)).
 
 ## 0. Safety rules
 
@@ -157,3 +157,103 @@ ros2 bag record /wheel_encoder_Rev /imu /drilling/sensor_feedback /Wheel_RadPerS
 
 Keep a short log for every bring-up: date, firmware commit (`git rev-parse --short HEAD`), and for each test
 ✅/❌, measured values (wheel speeds, current-sensor voltages, load-cell readings) and any change you made.
+
+## 12. Team test GUIs
+
+Three windows the team used last season ([scripts/README.md](../scripts/README.md)). They send the same
+messages as the commands above, so do sections 2–6 first and use the GUIs once the basics work.
+
+**Setup, once:**
+
+```bash
+sudo apt install -y python3-tk python3-pyqt5
+```
+
+**Every time:** terminal 1 runs the agent (`bash scripts/run_agent.sh /dev/ttyUSB0`). In terminal 2:
+
+```bash
+source /opt/ros/humble/setup.bash
+python3 scripts/test_gui/roar_rover_gui.py        # or one of the other two
+```
+
+On WSL the window opens through WSLg (Windows 11). If no window appears, see
+[13 Troubleshooting](13_Troubleshooting.md).
+
+### 12.1 `roar_rover_gui.py`: rover and drill together (main tool)
+
+ROS node name: `combined_system_node`. The window has two panels.
+
+**Rover panel (top):**
+
+| Control | What it does |
+|---|---|
+| Right / Left wheel sliders | Target speed per wheel, **−2 … +2 rad/s**. The value is sent on `/Wheel_RadPerSec` as `[right, left]` **every 50 ms (20 Hz)**, even if you do not touch anything. |
+| Linear (m/s) + Angular (rad/s) → **Send Drive Command** | Converts a body speed into wheel speeds and moves the sliders. Uses wheel base **0.8 m** and wheel radius **0.3 m** (hard-coded in the script): `right = (v + ω·0.8/2) / 0.3`, `left = (v − ω·0.8/2) / 0.3`, then clamps each to ±2 rad/s. |
+| **EMERGENCY STOP** or the **Space** key | Sets both wheels to 0, sends `[0, 0]` at once, and resets all drill sliders to 0. |
+| Encoder / IMU labels | Live values from `/wheel_encoder_Rev` (position and speed per wheel, board time) and `/imu` (quaternion, gyro, accel). |
+
+**Drill panel (bottom):** sent on `/drilling/motors_cmd` as `[index 0, index 1, servo]` **every 200 ms (5 Hz)**.
+
+| GUI row | Array index | Range | Firmware action |
+|---|---|---|---|
+| Platform motor | `data[0]` | −1023 … 1023 | `Drill_setAugerDutyCycle()` → TIM5 CH2 (PA1), DIR PC2 |
+| Auger motor | `data[1]` | −1023 … 1023 | `Drill_setDrillDutyCycle()` → TIM5 CH1 (PA0), DIR PC3 |
+| Servo Angle | `data[2]` | 0 … 180° | `Servo_SetAngle()` on TIM12 CH1 (PB14) |
+
+> **Naming:** the GUI and the firmware use different names for the first two motors. The GUI's
+> "Platform motor" is the one the firmware calls *auger*, and the GUI's "Auger motor" is the one the firmware
+> calls *drill*. Go by the index and the pin, not by the label, and check on the rover which physical motor
+> each slider moves before drilling.
+
+Each row has a **STOP** button (sets that slider to 0). **RESET ALL DRILL MOTORS** sets all three to 0.
+Note that "0" for the servo means **0°**, not "off": reset moves the servo to its 0° end.
+
+**Test with it:**
+
+1. Rover lifted. Start the GUI. ✅ Encoder and IMU labels update about 10 times a second.
+2. Right slider to 0.5. ✅ Only the right wheel turns forward; its velocity label shows about 0.5.
+   Repeat for the left wheel.
+3. Linear 0.3, Angular 0 → Send Drive Command. ✅ Both sliders go to 1.0 and both wheels turn forward.
+4. Linear 0, Angular 0.5 → Send. ✅ Sliders ≈ +0.67 / −0.67, the rover turns on the spot.
+5. Press **Space**. ✅ Wheels stop at once, drill sliders return to 0.
+6. **Close the window** while the wheels turn. ✅ The wheels stop within 0.5 s (firmware watchdog,
+   because the 20 Hz messages stop).
+7. Drill slider "Auger motor" to 200 → ✅ the drill turns and `ros2 topic echo /drilling/sensor_feedback`
+   `data[1]` keeps changing. STOP. Repeat with −200 and with the "Platform motor" row.
+8. Servo slider to 90, then 180. ✅ The servo moves and holds.
+
+> **Drill motors keep running if the GUI dies.** The firmware has no timeout on drill commands, so if the
+> GUI crashes or the PC disconnects while a drill slider is not 0, the motor keeps its last duty. Keep a
+> hand on the power switch. Closing the window normally is not enough to stop a drill motor: set the
+> sliders to 0 first.
+
+### 12.2 `rover_gui_node.py`: wheels only (PyQt5)
+
+ROS node name: `rover_gui_node`. Same rover controls as 12.1, with these differences:
+
+- Wheel targets are spin boxes with a range of **±30 rad/s** (step 0.5). Type a value, then press
+  **Publish Velocities**: the value is only sent after you press the button.
+- **Send Drive Command** uses the same 0.8 m / 0.3 m formula but does **not** clamp.
+- It publishes at 20 Hz and **prints every command to the terminal** (`right left`), which is useful as a log.
+- **EMERGENCY STOP (Space)** zeroes everything. **Reset Emergency Stop** only clears a flag; commands are
+  not blocked while the stop is active, so the next button press drives again.
+
+Use it for higher-speed wheel tests and PID tuning ([09 §6](09_Wheels_and_Velocity_Control.md#6-tuning-procedure)),
+starting **with the rover lifted**.
+
+### 12.3 `drill_publisher_gui.py`: drill only
+
+ROS node name: `motor_command_gui`. The drill panel of 12.1 on its own (Platform motor, Auger motor,
+Servo Angle, STOP buttons, RESET ALL), publishing `/drilling/motors_cmd` at 5 Hz. Use it on a drilling test
+stand without the wheels, or from a second PC while someone else drives.
+
+> Run only **one** tool that publishes `/drilling/motors_cmd` at a time (12.1 or 12.3). Two publishers fight:
+> the firmware applies whichever message arrived last.
+
+### 12.4 Things to know about the scripts
+
+- They are kept **as the team used them**. Two of them (`roar_rover_gui.py`, `drill_publisher_gui.py`)
+  contain an older version commented out at the top. The active code is the second half of each file.
+- The 0.8 m wheel base and 0.3 m wheel radius are written in the scripts. If the rover changes, edit them
+  in `on_send_diff_drive()`.
+- The GUIs show the encoder `timestamp` as board time since start-up, not ROS time.

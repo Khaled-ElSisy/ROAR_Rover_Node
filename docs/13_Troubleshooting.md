@@ -77,3 +77,15 @@ Find your symptom, then work through the fixes in order.
 | Load-cell value stuck | HX711 not answering (DT never goes low → 200 ms timeout → 0). Check DT/SCK wiring and HX711 power. |
 | IMU values all 0 | BNO055 not found on I2C: check SDA/SCL, power, and that the address is 0x28 (ADR low). |
 | IMU heading jumps when motors run | Magnetic interference: move the IMU away from motors and power cables. |
+
+## 6. Team test GUIs
+
+| Symptom | Cause / fix |
+|---|---|
+| `ModuleNotFoundError: No module named 'rclpy'` | ROS 2 not sourced in this terminal: `source /opt/ros/humble/setup.bash`. Run with the system `python3`, not a conda/venv Python. |
+| `No module named 'tkinter'` / `'PyQt5'` | `sudo apt install -y python3-tk python3-pyqt5`. |
+| `couldn't connect to display` / no window opens | WSL without a display. On Windows 11, update WSL (`wsl --update`) so WSLg is available, then `wsl --shutdown` and reopen. Check that `echo $DISPLAY` is not empty. |
+| GUI opens but the encoder/IMU labels never change | The agent is not running or the board is not connected: check `ros2 topic hz /wheel_encoder_Rev` in another terminal. |
+| Wheels do not move from the PyQt GUI | In `rover_gui_node.py` a typed value is only sent after **Publish Velocities** is pressed. |
+| Drill slider moves the "wrong" motor | GUI labels differ from firmware names: "Platform motor" = `data[0]` (firmware *auger*, PA1), "Auger motor" = `data[1]` (firmware *drill*, PA0). See [12 §12.1](12_Bringup_and_Testing.md#121-roar_rover_guipy-rover-and-drill-together-main-tool). |
+| Drill commands jump between two values | Two GUIs publish `/drilling/motors_cmd` at the same time. Close one. |
