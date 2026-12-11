@@ -1,0 +1,8 @@
+# Keep Linux scripts runnable after a Windows checkout
+*.sh       text eol=lf
+Makefile   text eol=lf
+*.py       text eol=lf
+# Binary artefacts
+*.a        binary
+*.png      binary
+*.jpg      binary
